@@ -1,0 +1,9 @@
+version: '2'
+services:
+  node:
+    build: ./
+    ports:
+      - '3000:3000'
+    volumes:
+      - /tmp/guess-it:/app
+      - /app/node_modules
