@@ -5,5 +5,5 @@ services:
     ports:
       - '3000:3000'
     volumes:
-      - /tmp/guess-it:/app
+      - .:/app
       - /app/node_modules

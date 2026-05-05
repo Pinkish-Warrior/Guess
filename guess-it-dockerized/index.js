@@ -5,9 +5,28 @@ const genData = async (data_set) => {
   )
 }
 
-// Get the guesser AI chosen in the URL
+// Get the guesser AI chosen in the URL (or updated via selector buttons)
 let { guesser = '' } = Object.fromEntries(new URLSearchParams(location.search))
-document.querySelector('.guesser-name.blue-text').innerHTML = guesser
+
+const availableGuessers = ['average', 'big-range', 'correlation-coef', 'huge-range', 'linear-regr', 'median', 'mse', 'nic']
+
+const selectGuesser = (name) => {
+  guesser = name
+  document.querySelector('.guesser-name.blue-text').innerHTML = name
+  document.querySelectorAll('#guesser-selector button').forEach((b) => {
+    b.classList.toggle('selected', b.dataset.guesser === name)
+  })
+}
+
+for (const name of availableGuessers) {
+  const btn = document.createElement('button')
+  btn.dataset.guesser = name
+  btn.innerHTML = name
+  btn.onclick = () => selectGuesser(name)
+  document.getElementById('guesser-selector').appendChild(btn)
+}
+
+selectGuesser(guesser)
 
 //draws graph with the points
 const drawGraph = (data_set) => {
