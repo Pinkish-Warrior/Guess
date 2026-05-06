@@ -5,14 +5,14 @@ const genData = async (data_set) => {
   )
 }
 
-// Get the guesser AI chosen in the URL (or updated via selector buttons)
 let { guesser = '' } = Object.fromEntries(new URLSearchParams(location.search))
 
 const availableGuessers = ['average', 'big-range', 'correlation-coef', 'huge-range', 'linear-regr', 'median', 'mse', 'nic']
 
 const selectGuesser = (name) => {
   guesser = name
-  document.querySelector('.guesser-name.blue-text').innerHTML = name
+  document.getElementById('dash-guesser-name').innerHTML = name || '—'
+  document.getElementById('panel-guesser-name').innerHTML = name || 'guesser'
   document.querySelectorAll('#guesser-selector button').forEach((b) => {
     b.classList.toggle('selected', b.dataset.guesser === name)
   })
@@ -28,7 +28,6 @@ for (const name of availableGuessers) {
 
 selectGuesser(guesser)
 
-//draws graph with the points
 const drawGraph = (data_set) => {
   let canvas = document.getElementById('graph')
   new Chart(canvas, {
@@ -52,14 +51,10 @@ const drawGraph = (data_set) => {
     },
   })
   document
-    .querySelector('.options-wrapper')
+    .getElementById('test-data-buttons')
     .appendChild(document.createElement('div'))
 }
 
-// Create buttons with numbers corresponding to which data set will be created
-//(see gen-data.js to check out which data_set will be generated)
-// The onclick method for each button, starts the displaying of the results of
-//each program with the random data set according to the number
 for (let i = 1; i <= 5; i++) {
   let btn = document.createElement('button')
   btn.class = `button-${i}`
@@ -74,29 +69,60 @@ for (let i = 1; i <= 5; i++) {
       genData(i).then((data) => {
         data = data.split('\n')
         data.pop()
-
         fetchAndDisplay(data, guesser).then((_) => drawGraph(data))
       })
     } else {
       throw Error('The program needs one guesser to go against')
     }
   }
-  document.querySelector('.buttons').appendChild(btn)
+  document.getElementById('test-data-buttons').appendChild(btn)
 }
 
 const numberWithSpaces = (x) =>
   x.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
 
 let doneScores = {}
+let doneCorrect = {}
+let liveScores = {}
+
+const updateDuelBar = () => {
+  const s1 = liveScores[1] || 0
+  const s2 = liveScores[2] || 0
+  const total = s1 + s2
+  const pct1 = total > 0 ? (s1 / total) * 50 : 0
+  const pct2 = total > 0 ? (s2 / total) * 50 : 0
+  document.getElementById('bar-1').style.width = pct1 + '%'
+  document.getElementById('bar-2').style.width = pct2 + '%'
+}
 
 const showBanner = () => {
   if (doneScores[1] === undefined || doneScores[2] === undefined) return
-  const win = doneScores[1] > doneScores[2]
+  const studentWins = doneScores[1] > doneScores[2]
   const box = document.getElementById('banner-box')
-  box.className = 'banner-box ' + (win ? 'banner-win' : 'banner-lose')
+
+  const rows = [
+    { label: 'student', score: doneScores[1], correct: doneCorrect[1] ?? '—', wins: studentWins, cls: 'row-student' },
+    { label: guesser,   score: doneScores[2], correct: doneCorrect[2] ?? '—', wins: !studentWins, cls: 'row-ai' },
+  ].sort((a, b) => b.score - a.score)
+
   box.innerHTML = `
-    <p class="banner-heading">${win ? 'YOU WIN' : 'YOU LOSE'}</p>
-    <p class="banner-scores">You: ${numberWithSpaces(doneScores[1])} &nbsp;|&nbsp; Guesser: ${numberWithSpaces(doneScores[2])}</p>
+    <p class="banner-heading ${studentWins ? 'win' : 'lose'}">${studentWins ? 'YOU WIN' : 'YOU LOSE'}</p>
+    <table class="leaderboard-table">
+      <thead>
+        <tr><th>#</th><th>Guesser</th><th>Score</th><th>Correct %</th><th></th></tr>
+      </thead>
+      <tbody>
+        ${rows.map((r, i) => `
+          <tr class="${r.cls}">
+            <td>${i + 1}</td>
+            <td>${r.label}</td>
+            <td>${numberWithSpaces(r.score)}</td>
+            <td>${r.correct}%</td>
+            <td><span class="lb-badge ${r.wins ? 'win' : 'lose'}">${r.wins ? 'WIN' : 'LOSE'}</span></td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
     <p class="banner-dismiss">click anywhere to dismiss</p>
   `
   document.getElementById('result-banner').classList.add('show')
@@ -105,7 +131,6 @@ const showBanner = () => {
 const alignFor = (color) =>
   color === 'green' ? 'left' : color === 'red' ? 'right' : 'left'
 
-// Returns a Promise that contains a `p` element for every value and range
 const showEveryEntry = ({ ranges }) =>
   new Promise((res, _) => {
     let entries = []
@@ -130,14 +155,17 @@ const showEveryEntry = ({ ranges }) =>
   })
 
 const loadResult = (result, corrPerc, guesserNbr) => {
-  document.getElementById(
-    'final-result-' + guesserNbr
-  ).innerText = `Final Result: ${numberWithSpaces(
-    result
-  )}\n Correct Guesses: ${numberWithSpaces(corrPerc)}%`
+  document.getElementById('final-result-' + guesserNbr).innerText =
+    `Final Result: ${numberWithSpaces(result)}  |  Correct: ${corrPerc}%`
+  document.getElementById('live-score-' + guesserNbr).innerHTML = numberWithSpaces(result)
+  document.getElementById('live-correct-' + guesserNbr).innerHTML = corrPerc + '% correct'
+  document.getElementById('status-' + guesserNbr).textContent = 'done'
+  document.getElementById('status-' + guesserNbr).className = 'tbar-status done'
+  liveScores[guesserNbr] = result
+  doneCorrect[guesserNbr] = corrPerc
+  updateDuelBar()
 }
 
-// Makes a post request to the backend in order to obtain the values needed for display
 const fetching = (guesserName, data) =>
   fetch('/', {
     headers: {
@@ -152,18 +180,23 @@ const fetching = (guesserName, data) =>
   })
 
 const workerHandler = (ranges, guesserNbr) => {
-  // Connection to the worker in order to display the p elements one after the other
-  const guesser = new Worker('./lib/test.js')
+  const worker = new Worker('./lib/test.js')
 
-  guesser.postMessage(ranges)
-  guesser.onmessage = ({ data }) => {
+  worker.postMessage(ranges)
+  worker.onmessage = ({ data }) => {
     let entry = document.createElement('p')
     if (typeof data[0] == 'string') {
-      // Means is the last one and updates the final result
-      document.getElementById(
-        'final-result-' + guesserNbr
-      ).innerText = `Result:${data.split(':')[1]}`
-      doneScores[guesserNbr] = ranges[ranges.length - 1].result
+      document.getElementById('final-result-' + guesserNbr).innerText =
+        `Result:${data.split(':')[1]}`
+      const last = ranges[ranges.length - 1]
+      doneScores[guesserNbr] = last.result
+      doneCorrect[guesserNbr] = Math.round((last.correct / ranges.length) * 10000) / 100
+      document.getElementById('live-score-' + guesserNbr).innerHTML = numberWithSpaces(last.result)
+      document.getElementById('live-correct-' + guesserNbr).innerHTML = doneCorrect[guesserNbr] + '% correct'
+      document.getElementById('status-' + guesserNbr).textContent = 'done'
+      document.getElementById('status-' + guesserNbr).className = 'tbar-status done'
+      liveScores[guesserNbr] = last.result
+      updateDuelBar()
       showBanner()
     } else if (data[2]) {
       entry.style = `color:${data[0].color}`
@@ -179,13 +212,14 @@ const workerHandler = (ranges, guesserNbr) => {
       document.getElementById('guesser-' + guesserNbr).appendChild(entry)
       document.getElementById('final-result-' + guesserNbr).innerText =
         `Score: ${numberWithSpaces(data[0].result)}`
+      liveScores[guesserNbr] = data[0].result
+      updateDuelBar()
     }
   }
 
-  return guesser
+  return worker
 }
 
-// Scrolls to bottom automatically
 const scrollBottom = (guesserScreen) => {
   const isScrolledToBottom =
     guesserScreen.scrollHeight - guesserScreen.clientHeight <=
@@ -199,14 +233,26 @@ const scrollBottom = (guesserScreen) => {
 
 const fetchAndDisplay = async (data, aiProg) => {
   doneScores = {}
+  doneCorrect = {}
+  liveScores = {}
   document.getElementById('result-banner').classList.remove('show')
+
+  document.getElementById('live-score-1').innerHTML = '—'
+  document.getElementById('live-score-2').innerHTML = '—'
+  document.getElementById('live-correct-1').innerHTML = ''
+  document.getElementById('live-correct-2').innerHTML = ''
+  document.getElementById('bar-1').style.width = '0%'
+  document.getElementById('bar-2').style.width = '0%'
+  document.getElementById('status-1').textContent = 'running'
+  document.getElementById('status-1').className = 'tbar-status running'
+  document.getElementById('status-2').textContent = 'running'
+  document.getElementById('status-2').className = 'tbar-status running'
 
   let studProg = './student/script.sh'
 
   let guesserStud = document.getElementById('guesser-1'),
     guesserAI = document.getElementById('guesser-2')
 
-  // Fetching of the values of the student and AI programs
   let resStud = await (await fetching(studProg, data)).json()
   if (resStud.status) throw Error(resStud.msg)
   let resAI = await (await fetching(aiProg, data)).json()
@@ -218,7 +264,6 @@ const fetchAndDisplay = async (data, aiProg) => {
   let workerStud = workerHandler(resStud.ranges, 1),
     workerAI = workerHandler(resAI.ranges, 2)
 
-  // When the `Quick` button is clicked, both workers stop, and every entry is loaded at once to the corresponding displays
   document.getElementById('quick-btn').addEventListener('click', async () => {
     workerStud.terminate()
     workerAI.terminate()
