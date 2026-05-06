@@ -29,25 +29,32 @@ for (const name of availableGuessers) {
 selectGuesser(guesser)
 
 const drawGraph = (data_set) => {
+  document.getElementById('graph-section').style.display = 'flex'
   let canvas = document.getElementById('graph')
+  const points = data_set.map((v, i) => ({ x: i, y: Number(v) }))
+  const colors = points.map(() => randomColor())
   new Chart(canvas, {
     type: 'scatter',
     data: {
-      labels: Array.from(data_set.keys()),
       datasets: [
         {
           label: 'Numbers Generated',
-          data: data_set,
-          fill: false,
-          borderColor: '#e040fb',
-          backgroundColor: '#e040fb',
-          tension: 0.1,
+          data: points,
+          borderColor: colors,
+          backgroundColor: colors,
+          pointRadius: 3,
         },
       ],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      layout: {
+        padding: { left: 60 },
+      },
+      scales: {
+        x: { min: 0 },
+      },
     },
   })
   document
@@ -80,6 +87,8 @@ for (let i = 1; i <= 5; i++) {
 
 const numberWithSpaces = (x) =>
   x.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+
+const randomColor = () => `hsl(${Math.floor(Math.random() * 360)}, 75%, 65%)`
 
 let doneScores = {}
 let doneCorrect = {}
@@ -128,16 +137,19 @@ const showBanner = () => {
   document.getElementById('result-banner').classList.add('show')
 }
 
-const alignFor = (color) =>
-  color === 'green' ? 'left' : color === 'red' ? 'right' : 'left'
+const missColor = (guesserNbr) => guesserNbr === 1 ? '#e040fb' : 'dodgerblue'
+const resolveColor = (color, guesserNbr) => color === 'red' ? missColor(guesserNbr) : color
 
-const showEveryEntry = ({ ranges }) =>
+const alignFor = (color) => color === 'green' ? 'left' : 'right'
+
+const showEveryEntry = ({ ranges }, guesserNbr) =>
   new Promise((res, _) => {
     let entries = []
     for (const [i, values] of ranges.entries()) {
       if (i != 0) {
+        const color = resolveColor(values.color, guesserNbr)
         let entry = document.createElement('p')
-        entry.style = `color: ${values.color}; text-align: ${alignFor(values.color)};`
+        entry.style = `color: ${color}; text-align: ${alignFor(color)};`
         entry.innerText = `\n${values.range[0]} <> ${
           values.range[1]
         }\nResult= ${numberWithSpaces(values.result)}\nValue #${i + 1}: ${
@@ -146,7 +158,7 @@ const showEveryEntry = ({ ranges }) =>
         entries.push(entry)
       } else {
         let entry = document.createElement('p')
-        entry.style = `color: ${values.color};`
+        entry.style = `color: ${resolveColor(values.color, guesserNbr)};`
         entry.innerText = `Value #${i + 1}: ${values.value} \n`
         entries.push(entry)
       }
@@ -199,11 +211,12 @@ const workerHandler = (ranges, guesserNbr) => {
       updateDuelBar()
       showBanner()
     } else if (data[2]) {
-      entry.style = `color:${data[0].color}`
+      entry.style = `color:${resolveColor(data[0].color, guesserNbr)}`
       entry.innerHTML = `Value #${data[1] + 1}: ${data[0].value}\n`
       document.getElementById('guesser-' + guesserNbr).appendChild(entry)
     } else {
-      entry.style = `color:${data[0].color}; text-align:${alignFor(data[0].color)};`
+      const color = resolveColor(data[0].color, guesserNbr)
+      entry.style = `color:${color}; text-align:${alignFor(color)};`
       entry.innerHTML = `\n${data[0].range[0]} <> ${
         data[0].range[1]
       }\nResult= ${numberWithSpaces(data[0].result)}\nValue #${data[1] + 1}: ${
@@ -272,8 +285,8 @@ const fetchAndDisplay = async (data, aiProg) => {
     guesserAI.innerHTML = 'loading...'
 
     let all = await Promise.all([
-      showEveryEntry(resStud, guesserStud),
-      showEveryEntry(resAI, guesserAI),
+      showEveryEntry(resStud, 1),
+      showEveryEntry(resAI, 2),
     ])
 
     setTimeout(() => {
